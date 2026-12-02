@@ -188,12 +188,17 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
         try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { console.warn('audioSession', e); } // 消音スイッチでも鳴らす試み〔iPhone で要確認〕
         AC = new Ctx();
       }
-      if (AC.state === 'suspended') AC.resume();
+      if (AC.state === 'closed') AC = new Ctx(); // 閉じられたら作り直す
+      if (AC.state !== 'running') { // suspended・interrupted（iPhone の着信・スリープのあと）
+        const r = AC.resume();
+        if (r && r.catch) r.catch((e) => console.warn('音を再開できません', e));
+      }
       return AC;
     } catch (e) { console.warn('音を出せません', e); return null; }
   }
   const audioReady = () => !!(AC && AC.state === 'running');
-  document.addEventListener('pointerdown', () => { audio(); if (S.update) S.update(); }, { passive: true });
+  // iPhone は指を離したとき（touchend・click）が「利用者の操作」。pointerdown だけでは有効にならないことがある
+  for (const ev of ['pointerdown', 'touchend', 'click']) document.addEventListener(ev, () => { audio(); if (S.update) S.update(); }, { passive: true });
   /** サーバー時刻 serverT に鳴らす（lateOk ms より遅れたら鳴らさない）。戻り値: 鳴り始めの端末の時刻（performance.now）か null */
   function playAt(serverT, kind, midis, lateOk, arp) {
     const ac = audio(); if (!ac || ac.state !== 'running') return null;
@@ -244,7 +249,8 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
     if (!table) return renderLobby();
     if (verMismatch) return renderSimple('ver', 'このゲームは別の版の画面ではじめられました。ページを読み込み直してください。', table);
     if (st.stopped) return renderSimple('stop', 'ゲームの記録が読めません（' + st.stopped + '）。中止して待合室に戻してください。', table);
-    scheduleSounds(table, st);
+    if (st.P.includes(S.me)) scheduleSounds(table, st); // 観戦の人の端末では鳴らさない
+    keepAwake(st.phase !== 'final' && st.P.includes(S.me) && table.meta.sound === 'parent' && isSpeaker(table));
     if (st.phase === 'final') return renderFinal(table, st);
     if (!st.P.includes(S.me)) return renderWatch(table, st);
     if (st.phase === 'stage') return renderStage(table, st);
@@ -363,14 +369,18 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
     dutyBusy = true;
     try {
       const k = table.id + ':' + (d.kind === 'to' ? d.f : d.kind === 'hall' ? 'hall:' + d.pid : d.kind);
-      if ((S.toTries[k] || 0) >= 3) return; // 書けたのに進まない（時計のずれ等）のは3回まで
-      if (S.toTries[k]) heartbeat();
+      const tr = S.toTries[k] || { n: 0, at: 0 };
+      if (tr.n >= 3) { // 書けたのに進まない（時計のずれ等）のは3回まで。10秒たったら時計を合わせ直してまた試す
+        if (Date.now() - tr.at < 10000) return;
+        tr.n = 0;
+      }
+      if (tr.n) heartbeat();
       let wrote;
       if (d.kind === 'to') wrote = await G.Actions.act(S.db, table.id, d.n, { p: S.me, k: 'to', f: d.f });
       else if (d.kind === 'hall') wrote = await G.Actions.writeHall(S.db, table, st, d.pid);
       else wrote = await G.Actions.cleanup(S.db, table.id);
-      if (wrote) S.toTries[k] = (S.toTries[k] || 0) + 1;
-      else { S.toTries[k] = (S.toTries[k] || 0) + 1; dutyPauseUntil = Date.now() + 1000; }
+      tr.n += 1; tr.at = Date.now(); S.toTries[k] = tr;
+      if (!wrote) dutyPauseUntil = Date.now() + 1000;
     } catch (e) {
       console.warn('時間切れ・殿堂の書き込みに失敗。4秒後にもう一度', e);
       dutyPauseUntil = Date.now() + 4000;
@@ -378,9 +388,19 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
   }
   setInterval(() => { runDuty(); if (S.tick) S.tick(); }, 200);
 
+  // ======== 画面を消さない（親のスマホだけで音を出す端末。iOS 16.4 以降の wakeLock） ========
+  let wake = null, wakeAsking = false;
+  function keepAwake(on) {
+    if (!on) { if (wake) { wake.release().catch((e) => console.warn('wakeLock', e)); wake = null; } return; }
+    if (wake || wakeAsking || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+    wakeAsking = true;
+    navigator.wakeLock.request('screen').then((w) => { wake = w; if (w.addEventListener) w.addEventListener('release', () => { if (wake === w) wake = null; }); },
+      (e) => console.warn('画面を消さない設定ができません', e)).finally(() => { wakeAsking = false; });
+  }
+
   // ======== 音の予約（仕様 §4・§6） ========
   /** この端末が問題・正解発表の音を鳴らすか */
-  const isSpeaker = (table) => table.meta.sound === 'each' || table.meta.host === S.me || S.speaker;
+  const isSpeaker = (table) => table.meta.sound === 'each' || table.meta.host === S.me || S.speaker === table.id; // D1 の切り替えはそのゲームのあいだだけ
   function scheduleSounds(table, st) {
     if (!isSpeaker(table)) return;
     const key = table.id + ':' + st.mark;
@@ -399,8 +419,11 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
       if (q.s === 2) { // 和音: 同時 → 1音ずつ
         playAt(at, 'chord', q.m, 5000, true);
       } else {
-        playAt(at, q.k, q.m, 5000);
-        playAt(at + (AU.durOf(q.k) + 0.4) * 1000, 'piano', q.m, 5000); // 同じ高さのピアノ
+        const base = Math.max(at, serverNow()); // 遅れて届いたら、2つの間隔を保ったまま今から
+        if (serverNow() <= at + 5000) {
+          playAt(base, q.k, q.m, 5000);
+          playAt(base + (AU.durOf(q.k) + 0.4) * 1000, 'piano', q.m, 5000); // 同じ高さのピアノ
+        }
       }
     } else return;
     S.played[key] = true;
@@ -412,8 +435,14 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
     return Math.max(0, Math.min(E.MS_MAX, Math.round(ms)));
   }
   /** それぞれのスマホの「もう1回聞く」の残り（端末の中で数える） */
-  const reKey = (table, st) => 'doremi.re.' + table.id + '.' + st.i;
-  const localReLeft = (table, st) => Math.max(0, 2 - Number(localStorage.getItem(reKey(table, st)) || 0));
+  // 1つのキーに今のゲームの分だけ置く（ゲームが替わったら前の分は消える）
+  function reStore(table) {
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem('doremi.re') || 'null'); } catch (e) { console.warn('doremi.re', e); }
+    return o && o.tid === table.id && o.c ? o : { tid: table.id, c: {} };
+  }
+  const localReLeft = (table, st) => Math.max(0, 2 - (reStore(table).c[st.i] || 0));
+  function localReUse(table, st) { const o = reStore(table); o.c[st.i] = (o.c[st.i] || 0) + 1; localStorage.setItem('doremi.re', JSON.stringify(o)); }
 
   // ======== 待合室 ========
   const DIFF_NOTE = { easy: 'ドレミファソラシの7つから選ぶ。毎問、先に「ド」が鳴るよ', hard: '半音入りの12個から選ぶ。基準の「ド」は最初の1回だけ' };
@@ -490,8 +519,8 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
   /** 親が見えないとき・親以外の端末の「この端末で音を出す」（仕様 D1） */
   function speakerBox(table) {
     if (table.meta.sound !== 'parent' || table.meta.host === S.me) return null;
-    const b = h('button', { class: 'link', onclick: () => { S.speaker = !S.speaker; audio(); S.screenKey = ''; render(); } });
-    b.textContent = S.speaker ? 'この端末で音を出すのをやめる' : 'この端末で音を出す（親のスマホの音が聞こえないとき）';
+    const b = h('button', { class: 'link', onclick: () => { S.speaker = S.speaker === table.id ? false : table.id; audio(); S.screenKey = ''; render(); } });
+    b.textContent = S.speaker === table.id ? 'この端末で音を出すのをやめる' : 'この端末で音を出す（親のスマホの音が聞こえないとき）';
     return b;
   }
   /** 音が出せない端末に出すボタン（iPhone は最初のタップが要る） */
@@ -568,7 +597,7 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
           audio();
           if (meta.sound === 'each') {
             if (localReLeft(table, v) <= 0) return;
-            localStorage.setItem(reKey(table, v), String(2 - localReLeft(table, v) + 1));
+            localReUse(table, v);
             playNow(q.k, q.m, chord && meta.diff === 'easy');
           } else {
             const k = await G.Actions.replay(S.db, tid, i, S.me);
@@ -584,7 +613,9 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
         if (!v || v.phase !== 'q' || v.i !== i || picks.length !== need) return;
         const ms = reactionMs(table, v);
         S.sent[key] = true;
-        const ok = await G.Actions.answer(S.db, tid, i, S.me, picks, ms);
+        let ok;
+        try { ok = await G.Actions.answer(S.db, tid, i, S.me, picks, ms); }
+        catch (e) { S.sent[key] = false; S.screenKey = ''; render(); throw e; } // 通信エラーなら答え直せるように戻す
         if (!ok) toast('答えを送れませんでした（時間切れか、もう答えています）', true);
         S.screenKey = ''; render();
       }, 'answer') });
@@ -630,7 +661,7 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
         const now = serverNow();
         const leftMs = Math.max(0, v.answerEnd - now);
         if (now < v.A) { secs.textContent = '…'; fill.style.width = '100%'; }
-        else { secs.textContent = Math.ceil(leftMs / 1000) + '秒'; fill.style.width = (leftMs / T.LIMIT * 100) + '%'; }
+        else { secs.textContent = leftMs > 0 ? Math.ceil(leftMs / 1000) + '秒' : '集計中'; fill.style.width = (leftMs / T.LIMIT * 100) + '%'; }
         const sounding = now >= v.A && now < v.A + AU.durOf(chord ? 'chord' : q.k) * 1000;
         waveBars.forEach((b, j) => { b.style.height = (sounding ? 12 + ((j * 37 + Math.floor(now / 120)) % 44) : 10) + 'px'; });
         if (reBtn) {
@@ -688,7 +719,7 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
         const wait = v.start + T.NEXT_MIN - now;
         nextBtn.disabled = wait > 0;
         const auto = Math.max(0, Math.ceil((v.start + T.ANS - now) / 1000));
-        nextBtn.textContent = (i + 1 < Q.N_Q ? '次の問題へ' : '結果発表へ') + '（' + auto + '）';
+        nextBtn.textContent = (i + 1 < Q.N_Q ? '次の問題へ' : '結果発表へ') + '（' + (auto > 0 ? auto : 'まもなく') + '）';
       };
       S.tick(); // 作った直後から押せない状態にする
       return null;
@@ -701,10 +732,12 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
     show('final:' + table.id, (root) => {
       const meta = table.meta, rank = st.standings;
       const solo = st.P.length === 1;
+      const hallNote = h('div', { class: 'note center' });
       const after = (k) => act(async () => {
         const on = online();
         if (!on.some((p) => p.pid === S.me)) on.push({ pid: S.me, name: S.name, icon: S.icon });
-        const r = await G.Actions.after(S.db, S.tree, table, st, k, S.me, on.slice(0, E.MAX_PLAYERS), lotRnd, serverNow(), S.localSound);
+        if (k === 'again' && on.length > E.MAX_PLAYERS) { toast(E.MAX_PLAYERS + '人までです（いま' + on.length + '人）。「設定を変える」から待合室へ', true); return; }
+        const r = await G.Actions.after(S.db, S.tree, table, st, k, S.me, on, lotRnd, serverNow(), S.localSound);
         if (r === false) toast('ほかの人が先に押しました');
       }, 'after');
       const head = solo
@@ -723,12 +756,16 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
       put(root,
         h('div', { class: 'head center', style: 'font-size:32px', text: '結果発表' }),
         head, awardBox,
-        h('div', { class: 'note center', text: '殿堂に記録しました' }),
+        hallNote,
         h('button', { class: 'btn', onclick: () => after('again') }, 'もう1回！'),
         h('button', { class: 'btn sub', onclick: () => after('lobby') }, '設定を変える'),
         h('button', { class: 'link', onclick: () => goPage('hall') }, '殿堂を見る'),
         connLine());
-      return null;
+      return () => { // 殿堂に書けたかを見て出す
+        const hall = (S.tree && S.tree.hall) || {};
+        const done = st.P.every((p) => hall[G.hallKey(table.id, p)]);
+        hallNote.textContent = done ? '殿堂に記録しました' : '殿堂に記録しています…';
+      };
     });
   }
 

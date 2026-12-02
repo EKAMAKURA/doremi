@@ -49,7 +49,13 @@
   /** 記録の答え → 形が正しければ {a:[音名], ms, t}、だめなら null */
   function cleanAnswer(q, diff, raw) {
     if (!raw || typeof raw.t !== 'number' || !Number.isInteger(raw.ms) || raw.ms < 0 || raw.ms > MS_MAX) return null;
-    const a = Array.isArray(raw.a) ? raw.a : raw.a && typeof raw.a === 'object' ? Object.keys(raw.a).filter((k) => /^\d+$/.test(k)).sort((x, y) => x - y).map((k) => raw.a[k]) : null;
+    // Array.from で歯抜けを undefined にして弾く（{0:0, 2:7} のような答えを N 個として数えない）
+    let a = null;
+    if (Array.isArray(raw.a)) a = Array.from(raw.a);
+    else if (raw.a && typeof raw.a === 'object') { // RTDB の {0:…, 1:…}。番号が 0 からすき間なく並んでいるものだけ
+      const ks = Object.keys(raw.a);
+      if (ks.every((k, i) => ks.includes(String(i)))) a = ks.map((k, i) => raw.a[String(i)]);
+    }
     if (!a || !a.every((x) => Number.isInteger(x) && x >= 0 && x <= 11) || new Set(a).size !== a.length) return null;
     if (q.s === 2) { if (a.length !== Q.answerSet(q).length) return null; }
     else {

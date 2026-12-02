@@ -80,6 +80,10 @@ test('答えの形', () => {
   assert.equal(E.cleanAnswer(q, 'easy', { a: [4], ms: -1, t: 1 }), null);
   assert.equal(E.cleanAnswer(q, 'easy', { a: [4], ms: 1.5, t: 1 }), null);
   assert.ok(E.cleanAnswer(q, 'easy', { a: { 0: 4 }, ms: 0, t: 1 }), 'RTDB の {0:…} の形');
+  const holey = []; holey[0] = 0; holey[2] = 7; holey.length = 3;
+  assert.equal(E.cleanAnswer(ch, 'easy', { a: holey, ms: 0, t: 1 }), null, '歯抜けの配列は N 個と数えない');
+  assert.equal(E.cleanAnswer(ch, 'easy', { a: { 0: 0, 2: 7 }, ms: 0, t: 1 }), null, '歯抜けの {0:…, 2:…}');
+  assert.equal(E.cleanAnswer(q, 'easy', { a: { 1: 4 }, ms: 0, t: 1 }), null, '0 から始まらない');
 });
 
 test('順位・称号・表彰', () => {
