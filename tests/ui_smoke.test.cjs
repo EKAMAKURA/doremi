@@ -138,7 +138,7 @@ test('画面: 2人で 入口→待合室（設定）→ステージ→出題→�
     let st = view().st;
     jumpTo(st.deadline + G.TO_GRACE + 50); // 当番が時間切れを書く
     await until(() => view().st.phase === 'q', '第1問へ');
-    await until(() => users.every((u) => has(u, /第1問/)), '第1問の画面');
+    await until(() => users.every((u) => has(u, /第1問/) && key(u, 0)), '第1問の画面'); // ステージ画面の「まもなく第1問」にも当たるので、鍵盤が出るまで待つ
     // 音が鳴る前は鍵盤を押せない
     const ok0 = Q.answerSet(meta.qs[0])[0];
     key(users[0], ok0).fire('click');
