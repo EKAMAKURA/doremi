@@ -19,7 +19,7 @@
     const optStr = (p, max) => "(!newData.child('" + p + "').exists() || (" + str(p, max) + '))';
     const enumOf = (p, vals) => '(' + vals.map((v) => "newData.child('" + p + "').val() === " + JSON.stringify(v)).join(' || ') + ')';
     const num = (p, lo, hi) => "newData.child('" + p + "').isNumber() && newData.child('" + p + "').val() >= " + lo + " && newData.child('" + p + "').val() <= " + hi;
-    const qOk = '$i.matches(/^1?[0-9]$/)'; // 問題の番号 0〜19（10 より大きい番号は再生が無視。RTDB の正規表現で | や {n,m} を使わない）
+    const qOk = '$i.matches(/^1?[0-9]$/)'; // 問題の番号 0〜19（4 より大きい番号は再生が無視。RTDB の正規表現で | や {n,m} を使わない）
     const only = (names, extra) => { const o = {}; for (const n of names) o[n] = { '.validate': true }; o.$other = { '.validate': false }; return Object.assign(o, extra || {}); };
     const hallTid = "newData.child('tid').val()", hallBy = "newData.child('by').val()";
     return {

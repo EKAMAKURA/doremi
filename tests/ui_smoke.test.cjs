@@ -180,7 +180,7 @@ test('画面: 2人で 入口→待合室（設定）→ステージ→出題→�
     await until(() => btn(users[0], /次の問題へ/), '次の問題へが押せる');
     btn(users[0], /次の問題へ/).fire('click');
     await until(() => view().st.phase === 'q' && view().st.i === 1, '第2問へ');
-    // 残り: 第2〜11問。はは は全部答え、むすこ は和音だけ答える（ほかは時間切れ）
+    // 残り: 第2〜5問。はは は全部答え、むすこ は和音だけ答える（ほかは時間切れ）
     for (let i = 1; i < Q.N_Q; i++) {
       st = view().st;
       if (st.phase === 'stage') { jumpTo(st.deadline + G.TO_GRACE + 50); await until(() => view().st.phase === 'q', 'ステージ → 出題'); }
@@ -196,7 +196,7 @@ test('画面: 2人で 入口→待合室（設定）→ステージ→出題→�
     await until(() => users.every((u) => has(u, /結果発表/) && has(u, /もう1回！/)), '結果発表');
     st = view().st;
     const pids = users.map((u) => u.store.get('tu.pid'));
-    assert.equal(st.correct[pids[0]], 11);
+    assert.equal(st.correct[pids[0]], Q.N_Q);
     assert.ok(has(users[0], /絶対音感の持ち主/), '称号');
     assert.ok(has(users[0], /生活音ソムリエ/) && has(users[0], /早耳/) && has(users[0], /ニアピン賞/), '表彰');
     noJunk(users, '結果発表');

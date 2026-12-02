@@ -6,7 +6,7 @@
   const isNode = typeof module !== 'undefined' && module.exports;
   const Q = isNode ? require('./questions.js') : root.DQ;
 
-  const ENGINE_VER = 1;
+  const ENGINE_VER = 2; // 2: 全5問（仕様 §12）
   const MIN_PLAYERS = 1, MAX_PLAYERS = 8;
   const DIFFS = ['easy', 'hard'], MODES = ['calm', 'speed', 'buzz'], SOUNDS = ['each', 'parent'];
   // STAGE: ステージの始まり、LEAD: 出題の始まり→音（やさしいは基準のドのあと REF だけ遅らせる）、LIMIT: 答える時間、GRACE: 通信の遅れのぶん、
@@ -17,7 +17,7 @@
   const MODE_NAMES = { calm: 'じっくり', speed: 'スピード', buzz: '早押し' };
   const DIFF_NAMES = { easy: 'やさしい', hard: 'むずかしい' };
   const TITLES = [[1, '絶対音感の持ち主'], [0.8, '歩くチューナー'], [0.6, '合唱部のエース'], [0.4, 'カラオケでは主役'], [0.2, '音より雰囲気で生きる人'], [0, '耳はかざり']];
-  const SPEED_MIN_ANSWERED = 6;
+  const SPEED_MIN_ANSWERED = 3; // 早耳は答えた問題が3問以上（仕様 §3・§12）
 
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 

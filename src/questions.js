@@ -4,8 +4,8 @@
   'use strict';
   const isNode = typeof module !== 'undefined' && module.exports;
 
-  const N_Q = 11;
-  const STAGES = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2]; // 楽器4・生活音4・和音3
+  const N_Q = 5;
+  const STAGES = [0, 0, 0, 1, 2]; // 楽器3・生活音1・和音1（仕様 U4）
   const STAGE_NAMES = ['楽器ステージ', '生活音ステージ', '和音ステージ'];
   const WHITE = [0, 2, 4, 5, 7, 9, 11];
   const NOTE_NAMES = ['ド', 'ド♯', 'レ', 'レ♯', 'ミ', 'ファ', 'ファ♯', 'ソ', 'ソ♯', 'ラ', 'ラ♯', 'シ'];
@@ -56,7 +56,7 @@
   }
   const pick = (a, rnd) => a[Math.floor(rnd() * a.length)];
 
-  /** 11問を作る。diff: 'easy'|'hard'、rnd: () => [0,1) */
+  /** 5問を作る。diff: 'easy'|'hard'、rnd: () => [0,1) */
   function drawQuestions(diff, rnd) {
     const easy = diff === 'easy';
     const qs = [];
@@ -68,20 +68,15 @@
       prevPc = pc(m);
       qs.push({ s, k, m: [m] });
     };
-    for (const ins of shuffle(INSTRUMENTS, rnd).slice(0, 4)) single(0, ins.id, ...(easy ? ins.easy : ins.hard));
-    for (const lf of shuffle(LIFE, rnd).slice(0, 4)) single(1, lf.id, lf.range[0], lf.range[1]);
+    for (const ins of shuffle(INSTRUMENTS, rnd).slice(0, 3)) single(0, ins.id, ...(easy ? ins.easy : ins.hard));
+    for (const lf of shuffle(LIFE, rnd).slice(0, 1)) single(1, lf.id, lf.range[0], lf.range[1]);
     if (easy) {
-      for (const c of shuffle(EASY_CHORDS, rnd).slice(0, 3)) qs.push({ s: 2, k: 'chord', m: c.slice() });
+      qs.push({ s: 2, k: 'chord', m: pick(EASY_CHORDS, rnd).slice() });
     } else {
-      const seen = new Set();
-      for (let i = 0; i < 2; i++) {
-        let root, q;
-        do { root = CHORD_ROOT[0] + Math.floor(rnd() * (CHORD_ROOT[1] - CHORD_ROOT[0] + 1)); q = Math.floor(rnd() * TRIADS.length); } while (seen.has(pc(root) + ':' + q));
-        seen.add(pc(root) + ':' + q);
-        qs.push({ s: 2, k: 'chord', m: TRIADS[q].map((x) => root + x) });
-      }
+      // 和音は1問だけなので、三和音（長・短）かセブンスを半々のくじ（仕様 §12）
       const root = CHORD_ROOT[0] + Math.floor(rnd() * (CHORD_ROOT[1] - CHORD_ROOT[0] + 1));
-      qs.push({ s: 2, k: 'chord', m: pick(SEVENTHS, rnd).map((x) => root + x) });
+      const shape = rnd() < 0.5 ? pick(TRIADS, rnd) : pick(SEVENTHS, rnd);
+      qs.push({ s: 2, k: 'chord', m: shape.map((x) => root + x) });
     }
     return qs;
   }

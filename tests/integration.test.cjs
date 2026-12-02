@@ -51,7 +51,7 @@ async function playThrough(db, n, answerOf) {
 }
 
 for (const [n, mode, diff] of [[1, 'calm', 'easy'], [8, 'speed', 'hard'], [3, 'buzz', 'easy']]) {
-  test(n + '人・' + mode + '・' + diff + 'で11問通し → 殿堂 → もう1回（親を引き継ぐ）', async () => {
+  test(n + '人・' + mode + '・' + diff + 'で5問通し → 殿堂 → もう1回（親を引き継ぐ）', async () => {
     const db = client();
     await G.Actions.setSettings(db, null, { diff, mode, sound: 'parent' });
     const on = people(n);
@@ -59,7 +59,7 @@ for (const [n, mode, diff] of [[1, 'calm', 'easy'], [8, 'speed', 'hard'], [3, 'b
     const tid = await G.Actions.start(db, tree(), on, host, lcg(n), NOW);
     assert.ok(tid);
     let { table, st } = view();
-    assert.equal(table.meta.host, host); assert.equal(table.meta.qs.length, 11); assert.equal(st.phase, 'stage');
+    assert.equal(table.meta.host, host); assert.equal(table.meta.qs.length, Q.N_Q); assert.equal(st.phase, 'stage');
     // p0 は全部正解、p1 は全部はずれ（ほかは答えない）
     const res = await playThrough(db, n, (tb, s, p) => {
       const ok = Q.answerSet(tb.meta.qs[s.i]);
@@ -68,7 +68,7 @@ for (const [n, mode, diff] of [[1, 'calm', 'easy'], [8, 'speed', 'hard'], [3, 'b
       return null;
     });
     st = res.st; table = res.table;
-    assert.equal(st.correct.p0, 11);
+    assert.equal(st.correct.p0, Q.N_Q);
     // 期待する点数（仕様 §3 を手で数える）: 単音 100（スピードはボーナス）、和音は 40×音の数＋30（早押しは 150）
     const b = mode === 'speed' ? E.bonusOf(500) : 0;
     const expect = table.meta.qs.reduce((sum, q) => sum + (q.s === 2 ? (mode === 'buzz' ? 150 : 40 * q.m.length + 30 + b) : 100 + b), 0);

@@ -5,13 +5,13 @@ const E = require('../src/engine.js');
 const Q = require('../src/questions.js');
 const T = E.T;
 
-// 固定の問題（やさしい）: 楽器4（ミ・ソ・ド・ラ）、生活音4、和音3（ドミソ・ファラド・ソシレ）
+// 固定の問題（やさしい）: 楽器3（ミ・ソ・ド）、生活音1、和音1（ドミソ）。全5問（仕様 U4）
 const QS_EASY = [
-  { s: 0, k: 'piano', m: [64] }, { s: 0, k: 'violin', m: [67] }, { s: 0, k: 'guitar', m: [60] }, { s: 0, k: 'flute', m: [81] },
-  { s: 1, k: 'fart', m: [53] }, { s: 1, k: 'dog', m: [62] }, { s: 1, k: 'glass', m: [88] }, { s: 1, k: 'cat', m: [79] },
-  { s: 2, k: 'chord', m: [60, 64, 67] }, { s: 2, k: 'chord', m: [65, 69, 72] }, { s: 2, k: 'chord', m: [67, 71, 74] },
+  { s: 0, k: 'piano', m: [64] }, { s: 0, k: 'violin', m: [67] }, { s: 0, k: 'guitar', m: [60] },
+  { s: 1, k: 'fart', m: [53] },
+  { s: 2, k: 'chord', m: [60, 64, 67] },
 ];
-const QS_HARD = QS_EASY.slice(0, 10).map((q) => Object.assign({}, q)).concat([{ s: 2, k: 'chord', m: [60, 64, 67, 70] }]);
+const QS_HARD = QS_EASY.slice(0, 4).map((q) => Object.assign({}, q)).concat([{ s: 2, k: 'chord', m: [60, 64, 67, 70] }]);
 QS_HARD[0] = { s: 0, k: 'piano', m: [61] };
 const mk = (o) => Object.assign({ players: ['a', 'b'], names: { a: 'A', b: 'B' }, host: 'a', diff: 'easy', mode: 'calm', sound: 'each', qs: QS_EASY, ver: E.ENGINE_VER, createdAt: 1000 }, o || {});
 
@@ -90,16 +90,12 @@ test('順位・称号・表彰', () => {
   const st = { P: ['a', 'b', 'c', 'd'], total: { a: 300, b: 300, c: 300, d: 100 }, correct: { a: 3, b: 2, c: 3, d: 1 } };
   const s = E.standings(st);
   assert.deepEqual(s.map((x) => x.pid + x.place), ['a1', 'c1', 'b3', 'd4']);
-  assert.equal(E.titleOf(11), '絶対音感の持ち主');
-  assert.equal(E.titleOf(10), '歩くチューナー'); // 90.9%
-  assert.equal(E.titleOf(9), '歩くチューナー'); // 81.8%
-  assert.equal(E.titleOf(8), '合唱部のエース'); // 72.7%
-  assert.equal(E.titleOf(7), '合唱部のエース'); // 63.6%
-  assert.equal(E.titleOf(6), 'カラオケでは主役'); // 54.5%
-  assert.equal(E.titleOf(5), 'カラオケでは主役'); // 45.5%
-  assert.equal(E.titleOf(4), '音より雰囲気で生きる人'); // 36.4%
-  assert.equal(E.titleOf(3), '音より雰囲気で生きる人'); // 27.3%
-  assert.equal(E.titleOf(2), '耳はかざり'); // 18.2%
+  assert.equal(E.titleOf(5), '絶対音感の持ち主');
+  assert.equal(E.titleOf(4), '歩くチューナー'); // 80%
+  assert.equal(E.titleOf(3), '合唱部のエース'); // 60%
+  assert.equal(E.titleOf(2), 'カラオケでは主役'); // 40%
+  assert.equal(E.titleOf(1), '音より雰囲気で生きる人'); // 20%
+  assert.equal(E.titleOf(0), '耳はかざり');
   assert.equal(E.titleOf(0), '耳はかざり');
 });
 
@@ -129,7 +125,7 @@ test('再生: 場面の並びと時刻（やさしい）', () => {
   assert.equal(s.deadline, s.A + T.LIMIT + T.GRACE);
   const marks = [];
   for (let n = 0; n < 60 && s.phase !== 'final'; n++) { marks.push(s.mark); s = r.to(); }
-  assert.deepEqual(marks, ['q:0', 'ans:0', 'q:1', 'ans:1', 'q:2', 'ans:2', 'q:3', 'ans:3', 'stage:1', 'q:4', 'ans:4', 'q:5', 'ans:5', 'q:6', 'ans:6', 'q:7', 'ans:7', 'stage:2', 'q:8', 'ans:8', 'q:9', 'ans:9', 'q:10', 'ans:10']);
+  assert.deepEqual(marks, ['q:0', 'ans:0', 'q:1', 'ans:1', 'q:2', 'ans:2', 'stage:1', 'q:3', 'ans:3', 'stage:2', 'q:4', 'ans:4']);
   assert.equal(s.phase, 'final');
   assert.equal(s.standings.length, 2);
 });
@@ -192,7 +188,7 @@ test('再生: もう1回聞く（親のスマホだけ）の数え方', () => {
   r.rec.re[0].r1 = { p: 'z', t: s.A + 1 }; s = r.st(); assert.equal(s.reUsed, 1, '参加者でない人');
 });
 
-test('再生: 1人で11問、全問正解（じっくり）', () => {
+test('再生: 1人で5問、全問正解（じっくり）', () => {
   const meta = mk({ players: ['a'], names: { a: 'A' } });
   const r = run(meta);
   let s = r.to(5000);
@@ -200,12 +196,12 @@ test('再生: 1人で11問、全問正解（じっくり）', () => {
     if (s.phase === 'q') s = r.ans('a', Q.answerSet(meta.qs[s.i]), 1500);
     else s = r.to();
   }
-  assert.equal(s.total.a, 8 * 100 + 3 * 150);
-  assert.equal(s.correct.a, 11);
+  assert.equal(s.total.a, 4 * 100 + 1 * 150);
+  assert.equal(s.correct.a, 5);
   assert.deepEqual(s.awards, { sommelier: [], fast: [], nearpin: [] }, '1人では表彰なし');
 });
 
-test('再生: 表彰（同じ値・0の扱い・早耳の6問）', () => {
+test('再生: 表彰（同じ値・0の扱い・早耳の3問）', () => {
   const meta = mk({ players: ['a', 'b', 'c'], names: { a: 'A', b: 'B', c: 'C' }, mode: 'calm' });
   const r = run(meta);
   let s = r.to(5000);
@@ -216,12 +212,12 @@ test('再生: 表彰（同じ値・0の扱い・早耳の6問）', () => {
       const near = [Q.WHITE[(Q.WHITE.indexOf(ok[0]) + 1) % 7]];
       r.ans('a', ok, 4000);
       r.ans('b', q.s === 1 ? ok : near, 2000); // b は楽器でおしい、生活音は正解
-      if (s.i < 5) r.ans('c', ok, 100); // c は速いが5問しか答えない
+      if (s.i < 2) r.ans('c', ok, 100); // c は速いが2問しか答えない
       s = r.to();
     } else s = r.to();
   }
   assert.deepEqual(s.awards.sommelier.sort(), ['a', 'b'], '生活音は同点で2人');
-  assert.deepEqual(s.awards.fast, ['b'], '早耳は6問以上答えた人から');
+  assert.deepEqual(s.awards.fast, ['b'], '早耳は3問以上答えた人から');
   assert.deepEqual(s.awards.nearpin, ['b']);
 });
 
@@ -230,7 +226,7 @@ test('再生: 不正な meta で止まる・同じ記録なら同じ状態', () 
   assert.ok(E.replay(mk({ players: 'abcdefghi'.split('') }), {}).stopped, '9人');
   assert.ok(E.replay(mk({ host: 'z' }), {}).stopped);
   assert.ok(E.replay(mk({ mode: 'x' }), {}).stopped);
-  assert.ok(E.replay(mk({ qs: QS_EASY.slice(0, 10) }), {}).stopped);
+  assert.ok(E.replay(mk({ qs: QS_EASY.slice(0, 4) }), {}).stopped);
   assert.ok(E.replay(mk({ diff: 'easy', qs: QS_HARD }), {}).stopped, 'やさしいに黒い鍵盤・4つの和音');
   const r = run(mk());
   let s = r.to(5000); r.ans('a', [4], 100); r.ans('b', [4], 200); r.next('a');
