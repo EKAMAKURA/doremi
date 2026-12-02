@@ -219,6 +219,10 @@ test('画面: 2人で 入口→待合室（設定）→ステージ→出題→�
     await until(() => has(users[0], /最高点/) && has(users[0], /スピード/), '殿堂のページ');
     assert.ok(has(users[0], new RegExp(st.total[pids[0]].toLocaleString('ja-JP') + ' 点')), '最高点が出る');
     assert.ok(has(users[0], /全問正解した人/) && has(users[0], /はは/));
+    // ひとりで の欄には2人の記録は出ない（U3）
+    btn(users[0], /^ひとりで$/).fire('click');
+    await until(() => has(users[0], /（ひとりで）の全問正解は、まだ誰もいない/), 'ひとりで の欄');
+    assert.ok(!has(users[0], new RegExp(st.total[pids[0]].toLocaleString('ja-JP') + ' 点')), '2人の記録は ひとりで に出ない');
     noJunk(users, '殿堂');
     assert.deepEqual(errors, [], '画面のエラー');
   } finally {

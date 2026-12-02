@@ -166,7 +166,7 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
     pass: localStorage.getItem(LS.pass) || '', localSound: localStorage.getItem(LS.sound) || 'each',
     db: null, tree: null, offset: 0, conn: 'connecting',
     view: { table: null, st: null, verMismatch: false },
-    busy: {}, screenKey: '', update: null, tick: null, joinMsg: '', editing: false, page: null, hallDiff: 'easy',
+    busy: {}, screenKey: '', update: null, tick: null, joinMsg: '', editing: false, page: null, hallDiff: 'easy', hallWho: 'all',
     picks: {}, sent: {}, played: {}, soundStart: {}, speaker: false, toTries: {},
   };
   if (!iconById(S.icon) && ICONS.length) { S.icon = ICONS[Math.floor(Math.random() * ICONS.length)].id; localStorage.setItem(LS.icon, S.icon); }
@@ -796,11 +796,15 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
     if (!S.db && S.name && S.pass) connect().catch(fail);
     show('hall', (root) => {
       const tabs = E.DIFFS.map((d) => h('button', { onclick: () => { S.hallDiff = d; paint(); } }, E.DIFF_NAMES[d]));
+      // 1人で遊んだ記録と、2人以上の記録を分けて出す（仕様 U3）
+      const WHO = { all: 'みんなで', solo: 'ひとりで' };
+      const whoTabs = Object.keys(WHO).map((w) => h('button', { onclick: () => { S.hallWho = w; paint(); } }, WHO[w]));
       const best = h('div', { style: 'display:flex;flex-direction:column;gap:8px' });
       const perfect = h('div', { style: 'display:flex;flex-direction:column;gap:6px' });
       const paint = () => {
         tabs.forEach((b, j) => b.classList.toggle('on', E.DIFFS[j] === S.hallDiff));
-        const all = Object.values((S.tree && S.tree.hall) || {}).filter((x) => x && x.diff === S.hallDiff && typeof x.score === 'number');
+        whoTabs.forEach((b, j) => b.classList.toggle('on', Object.keys(WHO)[j] === S.hallWho));
+        const all = Object.values((S.tree && S.tree.hall) || {}).filter((x) => x && x.diff === S.hallDiff && typeof x.score === 'number' && (S.hallWho === 'solo' ? x.n === 1 : x.n >= 2));
         best.replaceChildren(...E.MODES.map((m) => {
           const top = all.filter((x) => x.mode === m).sort((a, b) => b.score - a.score || (a.t || 0) - (b.t || 0))[0];
           return h('div', { class: 'rank' }, h('div', { class: 'who' }, h('b', { text: E.MODE_NAMES[m] }), h('small', { text: top ? String(top.name) + '　' + fmtDate(top.t) : 'まだ記録なし' })),
@@ -808,11 +812,12 @@ input.in { width: 100%; height: 52px; border-radius: 14px; border: 2px solid var
         }));
         const ps = all.filter((x) => x.correct === Q.N_Q).sort((a, b) => (b.t || 0) - (a.t || 0));
         perfect.replaceChildren(...(ps.length ? ps.map((x) => h('div', { class: 'rank' }, h('div', { class: 'who' }, h('b', { text: String(x.name) }), h('small', { text: E.MODE_NAMES[x.mode] + '・' + fmtDate(x.t) })))) :
-          [h('div', { class: 'note', text: E.DIFF_NAMES[S.hallDiff] + 'の全問正解は、まだ誰もいない' })]));
+          [h('div', { class: 'note', text: E.DIFF_NAMES[S.hallDiff] + '（' + WHO[S.hallWho] + '）の全問正解は、まだ誰もいない' })]));
       };
       put(root,
         h('div', { class: 'head center', style: 'font-size:30px;color:var(--yellow)', text: '殿堂' }),
         h('div', { class: 'seg' }, tabs),
+        h('div', { class: 'seg' }, whoTabs),
         h('div', { class: 'note', text: '最高点' }), best,
         h('div', { class: 'note', text: '全問正解した人' }), perfect,
         h('button', { class: 'btn sub', onclick: () => goPage(null) }, 'もどる'));
